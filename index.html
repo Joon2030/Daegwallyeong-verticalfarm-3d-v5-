@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>대관령 딸기 수직농장 3D (Fable v4)</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;
+    font-family:'맑은 고딕','Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#e9e5dc;}
+  canvas{display:block;}
+  .hud{position:absolute;pointer-events:none;}
+  #title{top:18px;left:22px;}
+  #title .ktag{font-size:11px;letter-spacing:3px;color:#6b8e5a;font-weight:700;}
+  #title h1{font-size:21px;color:#2d3a2a;font-weight:800;margin-top:2px;}
+  #title p{font-size:12px;color:#6a6a62;margin-top:3px;}
+  #legend{top:18px;right:22px;background:rgba(255,255,255,.85);border-radius:14px;
+    padding:13px 15px;backdrop-filter:blur(6px);box-shadow:0 6px 22px rgba(45,58,42,.12);min-width:206px;}
+  #legend h2{font-size:11px;color:#6b8e5a;letter-spacing:2px;font-weight:700;margin-bottom:8px;}
+  .lg{display:flex;align-items:center;gap:9px;margin:5px 0;font-size:11.5px;color:#333;}
+  .chip{width:14px;height:14px;border-radius:4px;flex:none;}
+  #ctrl{bottom:20px;left:50%;transform:translateX(-50%);display:flex;gap:7px;
+    pointer-events:auto;flex-wrap:wrap;justify-content:center;max-width:94vw;}
+  .btn{pointer-events:auto;cursor:pointer;border:none;border-radius:10px;padding:9px 14px;
+    font-size:12px;font-weight:700;font-family:inherit;background:rgba(255,255,255,.9);
+    color:#3d5a3a;box-shadow:0 3px 12px rgba(45,58,42,.14);transition:.15s;}
+  .btn:hover{background:#6b8e5a;color:#fff;transform:translateY(-1px);}
+  .btn.on{background:#3d5a3a;color:#fff;}
+  #info{bottom:20px;left:22px;background:rgba(255,255,255,.85);border-radius:12px;
+    padding:11px 14px;font-size:11px;color:#4a4a44;line-height:1.6;
+    box-shadow:0 4px 16px rgba(45,58,42,.1);max-width:258px;}
+  #info b{color:#2d3a2a;} #info .note{color:#b06a2e;font-size:10px;margin-top:5px;}
+  #hint{top:50%;left:50%;transform:translate(-50%,-50%);font-size:13px;color:#8a8a80;
+    background:rgba(255,255,255,.7);padding:8px 16px;border-radius:20px;transition:opacity .6s;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud" id="title">
+    <div class="ktag">NONGSHIM · K-SMART FARM · FABLE v5</div>
+    <h1>대관령 딸기 수직농장 — 3D (24열 · 메자닌)</h1>
+    <p>9단 베드 · 메자닌 보행층 2개 · 약 48m × 39m</p>
+  </div>
+
+  <div class="hud" id="legend">
+    <h2>ZONE</h2>
+    <div class="lg"><span class="chip" style="background:#6b8e5a"></span>재배동 A · 기존 딸기베드 24열</div>
+    <div class="lg"><span class="chip" style="background:#a9c98f"></span>재배동 B · 증설 24열</div>
+    <div class="lg"><span class="chip" style="background:#cbb089"></span>중앙 복도</div>
+    <div class="lg"><span class="chip" style="background:#7fa8c9"></span>부대시설</div>
+    <div class="lg"><span class="chip" style="background:#8a8a86"></span>기둥(처마 7m까지)·지붕</div>
+    <div class="lg"><span class="chip" style="background:#b8bcc0"></span>메자닌 보행층 ×2 (3단·6단 위)</div>
+  </div>
+
+  <div class="hud" id="info">
+    <b>v5 구성</b><br>
+    · 9단 베드 + 메자닌 보행층 2개(2.15m·4.31m)<br>
+    · 바닥→1~3단 / 메자닌1→4~6단 / 메자닌2→7~9단 관리<br>
+    · 전 단·전 포기 딸기 점(6,696개) 좌우 교차 배치<br>
+    <span class="note">※ 2D 도면 기반 개략 매싱 — 실측 아님</span>
+  </div>
+
+  <div class="hud" id="ctrl">
+    <button class="btn on" id="bRoof">지붕 ON</button>
+    <button class="btn" id="bGhost">증설분 강조</button>
+    <button class="btn" id="bRot">자동회전</button>
+    <button class="btn" id="bIso">아이소뷰</button>
+    <button class="btn" id="bTop">평면뷰</button>
+    <button class="btn" id="bFront">정면뷰</button>
+  </div>
+
+  <div class="hud" id="hint">드래그: 회전 · 휠: 확대/축소 · 우클릭 드래그: 이동</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const S=0.1;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xe9e5dc);
+scene.fog=new THREE.Fog(0xe9e5dc,13,44);
+
+// ---- dims (m) ----
+const BX=48,BZ=39,AX=12;
+const HALL_A=[0.6,16.5], CORR=[16.5,22.5], HALL_B=[22.5,38.4];
+const CX0=12.5, CX1=47.4;
+const EAVE=7, RIDGE=10;
+const cx=BX/2,cz=BZ/2;
+const X=x=>(x-cx)*S, Z=z=>(z-cz)*S, L=m=>m*S;
+
+// ---- renderer ----
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+
+// ---- camera + orbit ----
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,200);
+const tgt=new THREE.Vector3(0,L(3),0);
+let radius=11,theta=Math.PI*0.28,phi=Math.PI*0.34,panX=0,panY=0;
+function updateCam(){
+  const x=radius*Math.sin(phi)*Math.cos(theta),y=radius*Math.cos(phi),z=radius*Math.sin(phi)*Math.sin(theta);
+  camera.position.set(tgt.x+x+panX,tgt.y+y+panY,tgt.z+z);
+  camera.lookAt(tgt.x+panX,tgt.y+panY,tgt.z);
+}
+updateCam();
+
+// ---- lights ----
+scene.add(new THREE.HemisphereLight(0xffffff,0xcfc7b6,0.9));
+const sun=new THREE.DirectionalLight(0xfff4e0,0.85);
+sun.position.set(6,13,4); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+const d=8; sun.shadow.camera.left=-d;sun.shadow.camera.right=d;sun.shadow.camera.top=d;sun.shadow.camera.bottom=-d;
+sun.shadow.camera.near=0.5;sun.shadow.camera.far=42; scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdfe8f0,0.28); fill.position.set(-6,5,-4); scene.add(fill);
+
+// ---- ground ----
+const ground=new THREE.Mesh(new THREE.CircleGeometry(L(48),48),
+  new THREE.MeshStandardMaterial({color:0xded8cc,roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.position.y=-0.001; ground.receiveShadow=true; scene.add(ground);
+
+// ---- helpers ----
+function floorSlab(x0,x1,z0,z1,color,y=0.02){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(L(x1-x0),L(0.15),L(z1-z0)),
+    new THREE.MeshStandardMaterial({color,roughness:0.9}));
+  m.position.set(X((x0+x1)/2),L(y),Z((z0+z1)/2)); m.receiveShadow=true; scene.add(m); return m;
+}
+function room(x0,x1,z0,z1,color,h=4.2,op=0.42){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(L(x1-x0-0.6),L(h),L(z1-z0-0.6)),
+    new THREE.MeshStandardMaterial({color,roughness:0.85,transparent:op<1,opacity:op}));
+  m.position.set(X((x0+x1)/2),L(h/2+0.1),Z((z0+z1)/2)); m.castShadow=true; m.receiveShadow=true; scene.add(m); return m;
+}
+function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function label(text,x,y,z,color='#2d3a2a',scale=1){
+  const c=document.createElement('canvas'),ctx=c.getContext('2d'); const fs=46;
+  ctx.font='700 '+fs+'px Malgun Gothic,sans-serif'; const w=ctx.measureText(text).width;
+  c.width=w+36;c.height=fs+24; ctx.font='700 '+fs+'px Malgun Gothic,sans-serif';
+  ctx.fillStyle='rgba(255,255,255,0.9)'; roundRect(ctx,0,0,c.width,c.height,14); ctx.fill();
+  ctx.fillStyle=color; ctx.textBaseline='middle'; ctx.fillText(text,18,c.height/2+2);
+  const tex=new THREE.CanvasTexture(c); tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false}));
+  const sc=0.085*scale; sp.scale.set(sc*c.width/c.height,sc,1);
+  sp.position.set(X(x),L(y),Z(z)); sp.renderOrder=999; scene.add(sp); return sp;
+}
+
+// ===== 딸기 베드: InstancedMesh 일괄 생성 =====
+const NCOL=24, bedW=0.42, tiers=9, t0=0.35, tStep=0.72;
+const lenBed=15.3;                          // 홀당 베드 길이(양 홀 동일)
+const zA0=HALL_A[0]+0.3, zA1=HALL_A[1]-0.3; // 0.9 ~ 16.2
+const zB0=HALL_B[0]+0.3, zB1=HALL_B[1]-0.3; // 22.8 ~ 38.1
+const nPlant=Math.max(8,Math.round(lenBed/0.5));           // 31
+const berriesPerTier=Math.ceil(nPlant/2);                   // 16
+const postH=t0+tStep*(tiers-1)+0.25;
+
+// 재료
+const trayMat  = new THREE.MeshStandardMaterial({color:0xf3f1ea,roughness:0.7});
+const soilMat  = new THREE.MeshStandardMaterial({color:0x6a4b32,roughness:1});
+const frameMat = new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.6,metalness:0.3});
+const leafMat  = new THREE.MeshStandardMaterial({color:0x4f8a3d,roughness:0.9});
+const berryMat = new THREE.MeshStandardMaterial({color:0xcf3b3b,roughness:0.5,emissive:0x5a1010,emissiveIntensity:0.15});
+const ledMat   = new THREE.MeshStandardMaterial({color:0xffe9a8,emissive:0xffcf66,emissiveIntensity:0.55});
+const ghostMat = new THREE.MeshStandardMaterial({color:0x8fbf6a,roughness:0.9,transparent:true,opacity:0.3});
+
+// 지오메트리
+const trayGeo = new THREE.BoxGeometry(L(bedW),L(0.08),L(lenBed-0.15));
+const soilGeo = new THREE.BoxGeometry(L(bedW-0.1),L(0.04),L(lenBed-0.25));
+const leafGeo = new THREE.BoxGeometry(L(bedW-0.04),L(0.14),L(0.28));
+const berryGeo= new THREE.SphereGeometry(L(0.045),6,5);
+const ledGeo  = new THREE.BoxGeometry(L(0.1),L(0.04),L(lenBed-0.15));
+const postGeo = new THREE.BoxGeometry(L(0.05),L(postH),L(0.05));
+const gBandGeo= new THREE.BoxGeometry(L(bedW-0.04),L(0.12),L(lenBed-0.25));
+const mezzGeo = new THREE.BoxGeometry(L(0.95),L(0.06),L(lenBed-0.2));   // 보행판(통로폭 0.95m)
+const mezzMat = new THREE.MeshStandardMaterial({color:0xb8bcc0,roughness:0.55,metalness:0.35,transparent:true,opacity:0.85});
+const mezzYs=[2.15,4.31];                        // 3단 위 / 6단 위 메자닌
+
+// 개수 (열 위치는 재배 구역 균등 분할)
+const colXs=[]; for(let i=0;i<NCOL;i++) colXs.push(CX0+(i+0.5)*((CX1-CX0)/NCOL));
+const N_tray=NCOL*tiers, N_soil=N_tray, N_leaf=NCOL*tiers*nPlant;
+const N_berry=NCOL*tiers*nPlant, N_led=NCOL;   // 전 단·전 포기에 딸기 점
+const N_mezz=23*2*2;                            // 통로 23 × 메자닌 2층 × 2홀
+const N_post=NCOL*6*2;                       // 3 z점 × 2 x오프셋 × 2홀
+const N_gtray=NCOL*tiers, N_gband=N_gtray;
+
+function inst(geo,mat,count,shadow=true){
+  const m=new THREE.InstancedMesh(geo,mat,count);
+  if(shadow){m.castShadow=true;m.receiveShadow=true;}
+  scene.add(m); return m;
+}
+const trayI=inst(trayGeo,trayMat,N_tray);
+const soilI=inst(soilGeo,soilMat,N_soil,false);
+const leafI=inst(leafGeo,leafMat,N_leaf);
+const berryI=inst(berryGeo,berryMat,N_berry,false);
+const ledI=inst(ledGeo,ledMat,N_led,false);
+const postI=inst(postGeo,frameMat,N_post);
+const gTrayI=inst(trayGeo,ghostMat,N_gtray,false);
+const gBandI=inst(gBandGeo,ghostMat,N_gband,false);
+const mezzI=inst(mezzGeo,mezzMat,N_mezz);
+
+const dm=new THREE.Object3D();
+function setAt(instMesh,idx,x,y,z){ dm.position.set(X(x),L(y),Z(z)); dm.updateMatrix(); instMesh.setMatrixAt(idx,dm.matrix); }
+
+let iT=0,iS=0,iL=0,iB=0,iLd=0,iP=0,iGT=0,iGB=0;
+const zMidA=(zA0+zA1)/2, zMidB=(zB0+zB1)/2;
+colXs.forEach(xc=>{
+  // ---- 재배동 A (실체) ----
+  for(let t=0;t<tiers;t++){
+    const y=t0+t*tStep;
+    setAt(trayI,iT++,xc,y,zMidA);
+    setAt(soilI,iS++,xc,y+0.06,zMidA);
+    for(let i=0;i<nPlant;i++){
+      const pz=zA0+0.25+(i+0.5)*((lenBed-0.4)/nPlant);
+      setAt(leafI,iL++,xc,y+0.15,pz);
+      const side=(i%2===0)?1:-1;                      // 좌우 교차로 점점이
+      setAt(berryI,iB++,xc+side*(bedW/2+0.02),y+0.06,pz);
+    }
+  }
+  setAt(ledI,iLd++,xc,t0+(tiers-1)*tStep+0.48,zMidA);
+  // ---- 재배동 B (고스트) ----
+  for(let t=0;t<tiers;t++){
+    const y=t0+t*tStep;
+    setAt(gTrayI,iGT++,xc,y,zMidB);
+    setAt(gBandI,iGB++,xc,y+0.14,zMidB);
+  }
+  // ---- 프레임 기둥 (양 홀) ----
+  [[zA0+0.2,zA0+lenBed*0.5,zA1-0.2],[zB0+0.2,zB0+lenBed*0.5,zB1-0.2]].forEach(zs=>{
+    zs.forEach(pz=>[xc-bedW/2,xc+bedW/2].forEach(px=>setAt(postI,iP++,px,postH/2,pz)));
+  });
+});
+// ---- 메자닌 보행판: 베드 사이 통로 23곳 × 2층 × 2홀 ----
+let iM=0;
+for(let i=0;i<NCOL-1;i++){
+  const ax=(colXs[i]+colXs[i+1])/2;                  // 통로 중앙
+  mezzYs.forEach(my=>{
+    setAt(mezzI,iM++,ax,my,zMidA);
+    setAt(mezzI,iM++,ax,my,zMidB);
+  });
+}
+[trayI,soilI,leafI,berryI,ledI,postI,gTrayI,gBandI,mezzI].forEach(m=>m.instanceMatrix.needsUpdate=true);
+
+// 바닥
+floorSlab(CX0-0.3,BX,HALL_A[0]-0.2,HALL_A[1],0xc3d6b3);
+floorSlab(CX0-0.3,BX,HALL_B[0],HALL_B[1]+0.2,0xd2e2c1);
+floorSlab(CX0-0.3,BX,CORR[0],CORR[1],0xd9cfb8,0.03);
+label('재배동 A (기존 · 24열)',BX-11,8.3,7.5,'#2f4a24',1.0);
+label('재배동 B (증설 · 24열)',BX-11,8.3,31,'#5f7a45',1.0);
+label('중앙 복도',BX-7,0.6,19.5,'#7a6a3e',0.95);
+
+// ===== 부대시설 =====
+floorSlab(0,AX,0,BZ,0xbcd2e6,0.02);
+[[0,6,0,10],[6,12,0,8],[0,6,10,22],[6,12,8,20],[0,6,22,33],[6,12,20,28],[6,12,28,33],[0,12,33,39]]
+  .forEach(r=>room(r[0],r[1],r[2],r[3],0x7fa8c9,4.0,0.42));
+label('부대시설',6,5.0,20,'#2a5a86',1.1);
+(function(){const m=new THREE.Mesh(new THREE.BoxGeometry(L(AX),L(0.2),L(BZ)),
+  new THREE.MeshStandardMaterial({color:0x9fb6cc,roughness:0.9,transparent:true,opacity:0.5}));
+  m.position.set(X(AX/2),L(4.3),Z(BZ/2)); scene.add(m);})();
+
+// ===== 구조 기둥: 처마 7m까지, 베드 통로 정렬 =====
+const colMat=new THREE.MeshStandardMaterial({color:0x8a8a86,roughness:0.7,metalness:0.2});
+function pillar(x,z){const m=new THREE.Mesh(new THREE.BoxGeometry(L(0.34),L(EAVE),L(0.34)),colMat);
+  m.position.set(X(x),L(EAVE/2),Z(z)); m.castShadow=true; scene.add(m);}
+const pillarXs=[CX0-0.3];
+for(let k=1;k<=6;k++) pillarXs.push(CX0+k*((CX1-CX0)/6));
+[0.6,HALL_A[1],CORR[1],BZ-0.6].forEach(z=>pillarXs.forEach(x=>pillar(x,z)));
+[0,13,26,39].forEach(z=>pillar(0,z));
+
+// ===== 벽 =====
+const wallMat=new THREE.MeshStandardMaterial({color:0xeef0ea,roughness:1,transparent:true,opacity:0.12,side:THREE.DoubleSide});
+function wall(x0,x1,z0,z1){const isX=(z0===z1);const len=isX?L(x1-x0):L(z1-z0);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(len,L(EAVE)),wallMat);
+  m.position.set(X((x0+x1)/2),L(EAVE/2),Z((z0+z1)/2)); if(!isX)m.rotation.y=Math.PI/2; scene.add(m);}
+wall(0,BX,0,0);wall(0,BX,BZ,BZ);wall(0,0,0,BZ);wall(BX,BX,0,BZ);
+
+// ===== 지붕: 처마 '위'에만 (수학 검산 완료) =====
+const roofGroup=new THREE.Group(); scene.add(roofGroup);
+const roofMat=new THREE.MeshStandardMaterial({color:0xcbb089,roughness:0.9,transparent:true,opacity:0.42,side:THREE.DoubleSide});
+const trussMat=new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.6,metalness:0.3});
+(function(){
+  const ang=Math.atan2(RIDGE-EAVE,BZ/2);                       // 8.7°
+  const slope=Math.sqrt(Math.pow(BZ/2,2)+Math.pow(RIDGE-EAVE,2));
+  const w=L(BX);
+  // 두 경사면: 수평(-90°)에서 경사각만큼 기울임 → 처마~용마루에 정확히 안착
+  [-1,1].forEach(sgn=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,L(slope)),roofMat);
+    m.position.set(X(BX/2),L((EAVE+RIDGE)/2),Z(BZ/2+sgn*(BZ/4)));
+    m.rotation.x=-Math.PI/2+sgn*ang;
+    m.castShadow=true; roofGroup.add(m);
+  });
+  // 박공 삼각(양 끝)
+  const tri=new THREE.Shape(); tri.moveTo(-L(BZ/2),L(EAVE)); tri.lineTo(L(BZ/2),L(EAVE)); tri.lineTo(0,L(RIDGE)); tri.closePath();
+  [0,BX].forEach(xx=>{const g=new THREE.Mesh(new THREE.ShapeGeometry(tri),roofMat);
+    g.position.set(X(xx),0,Z(BZ/2)); g.rotation.y=Math.PI/2; roofGroup.add(g);});
+  // 용마루 보 + 트러스(처마 위에서만)
+  const ridge=new THREE.Mesh(new THREE.BoxGeometry(w,L(0.2),L(0.2)),trussMat);
+  ridge.position.set(X(BX/2),L(RIDGE),Z(BZ/2)); roofGroup.add(ridge);
+  [4,14,24,34,44].forEach(xx=>{
+    [-1,1].forEach(sgn=>{
+      const beam=new THREE.Mesh(new THREE.BoxGeometry(L(0.1),L(0.1),L(slope)),trussMat);
+      beam.position.set(X(xx),L((EAVE+RIDGE)/2),Z(BZ/2+sgn*(BZ/4)));
+      beam.rotation.x=-Math.PI/2+sgn*ang; roofGroup.add(beam);
+    });
+    const tie=new THREE.Mesh(new THREE.BoxGeometry(L(0.1),L(0.1),L(BZ)),trussMat);
+    tie.position.set(X(xx),L(EAVE),Z(BZ/2)); roofGroup.add(tie);
+  });
+})();
+
+// north
+(function(){const a=new THREE.Mesh(new THREE.ConeGeometry(L(0.7),L(2),4),
+  new THREE.MeshStandardMaterial({color:0xb06a2e})); a.position.set(X(-4),L(1),Z(-4)); scene.add(a);
+  label('N',-4,3,-4,'#b06a2e',0.9);})();
+
+// ===== interaction =====
+const dom=renderer.domElement;
+let dragging=false,panning=false,px=0,py=0;
+dom.addEventListener('mousedown',e=>{dragging=true;panning=(e.button===2);px=e.clientX;py=e.clientY;hideHint();});
+addEventListener('mouseup',()=>dragging=false);
+addEventListener('mousemove',e=>{if(!dragging)return;const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;
+  if(panning){panX-=dx*0.01;panY+=dy*0.01;}else{theta-=dx*0.006;phi-=dy*0.006;phi=Math.max(0.15,Math.min(Math.PI/2-0.02,phi));}updateCam();});
+dom.addEventListener('contextmenu',e=>e.preventDefault());
+dom.addEventListener('wheel',e=>{e.preventDefault();radius*=(1+e.deltaY*0.0012);radius=Math.max(3.5,Math.min(32,radius));updateCam();hideHint();},{passive:false});
+let lastT=null;
+dom.addEventListener('touchstart',e=>{hideHint();if(e.touches.length===1)lastT=[e.touches[0].clientX,e.touches[0].clientY];},{passive:true});
+dom.addEventListener('touchmove',e=>{if(e.touches.length===1&&lastT){const dx=e.touches[0].clientX-lastT[0],dy=e.touches[0].clientY-lastT[1];
+  lastT=[e.touches[0].clientX,e.touches[0].clientY];theta-=dx*0.006;phi-=dy*0.006;phi=Math.max(0.15,Math.min(Math.PI/2-0.02,phi));updateCam();}},{passive:true});
+function hideHint(){document.getElementById('hint').style.opacity=0;} setTimeout(hideHint,4000);
+
+// buttons
+let roofOn=true,autoRot=false,ghostEmph=false;
+document.getElementById('bRoof').onclick=function(){roofOn=!roofOn;roofGroup.visible=roofOn;this.classList.toggle('on',roofOn);this.textContent=roofOn?'지붕 ON':'지붕 OFF';};
+document.getElementById('bGhost').onclick=function(){ghostEmph=!ghostEmph;this.classList.toggle('on',ghostEmph);
+  ghostMat.opacity=ghostEmph?0.72:0.3;};
+document.getElementById('bRot').onclick=function(){autoRot=!autoRot;this.classList.toggle('on',autoRot);};
+document.getElementById('bIso').onclick=()=>{radius=11;theta=Math.PI*0.28;phi=Math.PI*0.34;panX=panY=0;updateCam();};
+document.getElementById('bTop').onclick=()=>{radius=12;theta=Math.PI*0.5;phi=0.16;panX=panY=0;updateCam();};
+document.getElementById('bFront').onclick=()=>{radius=13;theta=Math.PI*0.5;phi=Math.PI*0.46;panX=panY=0;updateCam();};
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+(function animate(){requestAnimationFrame(animate);if(autoRot){theta+=0.009;updateCam();}renderer.render(scene,camera);})();
+</script>
+</body>
+</html>
